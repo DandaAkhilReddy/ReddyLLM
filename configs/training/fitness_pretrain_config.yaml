@@ -1,0 +1,61 @@
+# ReddyLLM Fitness Domain Pretraining Configuration
+# Optimized for fitness, nutrition, and health coaching
+
+model:
+  type: "minimind"
+  architecture: "transformer_decoder"
+  hidden_size: 512
+  num_layers: 8
+  num_attention_heads: 8
+  intermediate_size: 2048
+  vocab_size: 6400
+  max_position_embeddings: 512
+  use_moe: false  # Set to true for Mixture of Experts
+
+training:
+  num_epochs: 3
+  batch_size: 32
+  gradient_accumulation_steps: 4
+  learning_rate: 5e-4
+  warmup_steps: 1000
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+
+  # Optimizer
+  optimizer: "adamw"
+  scheduler: "cosine"
+
+  # Logging
+  logging_steps: 100
+  eval_steps: 1000
+  save_steps: 2000
+
+  # Checkpointing
+  save_total_limit: 3
+  load_best_model_at_end: true
+
+data:
+  train_file: "data/training/fitness_pretrain.jsonl"
+  eval_file: "data/evaluation/fitness_eval.jsonl"
+  max_length: 512
+  preprocessing_num_workers: 4
+
+  # Data augmentation
+  shuffle: true
+  seed: 42
+
+hardware:
+  device: "cuda"
+  mixed_precision: "fp16"  # Use bf16 if available
+  dataloader_num_workers: 4
+  pin_memory: true
+
+wandb:
+  project: "reddyllm-fitness"
+  entity: "reddyfit"
+  name: "fitness-pretrain-v1"
+  tags: ["fitness", "pretrain", "minimind"]
+
+output:
+  output_dir: "models/checkpoints/pretrain"
+  logging_dir: "logs/pretrain"

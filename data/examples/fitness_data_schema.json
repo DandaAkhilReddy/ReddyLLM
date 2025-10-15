@@ -1,0 +1,85 @@
+{
+  "description": "ReddyLLM Fitness Domain Data Schema",
+  "version": "1.0.0",
+  "datasets": {
+    "pretraining": {
+      "description": "Raw fitness knowledge corpus for pretraining",
+      "format": "jsonl",
+      "fields": {
+        "text": "string - Raw fitness/nutrition text content",
+        "source": "string - Data source (wikipedia, articles, textbooks)",
+        "category": "string - Domain category",
+        "metadata": "object - Additional metadata"
+      },
+      "categories": [
+        "exercise_science",
+        "nutrition_fundamentals",
+        "anatomy_physiology",
+        "sports_medicine",
+        "training_methodology",
+        "biomechanics"
+      ]
+    },
+    "instruction_tuning": {
+      "description": "Instruction-response pairs for fitness coaching",
+      "format": "jsonl",
+      "fields": {
+        "instruction": "string - User question or request",
+        "input": "string - Optional context (user stats, goals, etc.)",
+        "output": "string - Assistant response",
+        "category": "string - Task category",
+        "difficulty": "string - beginner|intermediate|advanced",
+        "verified": "boolean - Expert-verified response"
+      },
+      "categories": [
+        "workout_design",
+        "exercise_technique",
+        "nutrition_planning",
+        "injury_management",
+        "progress_analysis",
+        "goal_setting",
+        "motivation_coaching"
+      ]
+    },
+    "evaluation": {
+      "description": "Benchmark datasets for model evaluation",
+      "format": "jsonl",
+      "fields": {
+        "question": "string - Evaluation question",
+        "context": "string - Optional context",
+        "answer": "string - Ground truth answer",
+        "category": "string - Evaluation category",
+        "metrics": "array - Evaluation metrics to use"
+      },
+      "metrics": [
+        "accuracy",
+        "rouge",
+        "bleu",
+        "bertscore",
+        "factual_consistency"
+      ]
+    }
+  },
+  "data_sources": {
+    "recommended": [
+      "Exercise databases (ExRx, ACE)",
+      "Nutrition databases (USDA, MyFitnessPal)",
+      "Medical literature (PubMed fitness papers)",
+      "Fitness textbooks (NASM, ACE, ACSM)",
+      "Workout programs (verified programs)",
+      "Health tracking data (anonymized wearable data)"
+    ],
+    "prohibited": [
+      "Personal health records",
+      "Copyrighted training programs",
+      "Medical diagnoses (refer to professionals)",
+      "Unverified health claims"
+    ]
+  },
+  "quality_guidelines": {
+    "minimum_text_length": 50,
+    "maximum_text_length": 2048,
+    "language": "en",
+    "required_verification": "Expert review for medical/safety-critical content"
+  }
+}

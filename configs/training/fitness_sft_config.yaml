@@ -1,0 +1,58 @@
+# ReddyLLM Supervised Fine-Tuning Configuration
+# For instruction-following fitness coaching
+
+model:
+  base_model: "models/checkpoints/pretrain/best_model"
+  type: "minimind"
+
+training:
+  num_epochs: 5
+  batch_size: 16
+  gradient_accumulation_steps: 8
+  learning_rate: 2e-5
+  warmup_ratio: 0.1
+  weight_decay: 0.01
+
+  # SFT specific
+  max_length: 512
+  packing: false
+
+  # Logging
+  logging_steps: 50
+  eval_steps: 500
+  save_steps: 1000
+
+data:
+  train_file: "data/training/fitness_instructions.jsonl"
+  eval_file: "data/evaluation/fitness_instructions_eval.jsonl"
+
+  # Instruction format
+  prompt_template: |
+    ### User:
+    {instruction}
+
+    ### Assistant:
+    {response}
+
+  # Categories
+  categories:
+    - workout_planning
+    - exercise_form
+    - nutrition_advice
+    - injury_prevention
+    - progress_tracking
+    - motivation
+    - health_metrics
+
+hardware:
+  device: "cuda"
+  mixed_precision: "fp16"
+
+wandb:
+  project: "reddyllm-fitness"
+  name: "fitness-sft-v1"
+  tags: ["fitness", "sft", "instruction"]
+
+output:
+  output_dir: "models/finetuned/sft"
+  logging_dir: "logs/sft"
