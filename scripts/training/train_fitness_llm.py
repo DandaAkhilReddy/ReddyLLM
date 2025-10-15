@@ -115,15 +115,142 @@ def train_pretrain(config: TrainingConfig):
     logger.info("Starting pretraining...")
     logger.info(f"Config: {config}")
 
-    # TODO: Implement actual training logic
-    # This will be integrated with MiniMind's trainer
-    logger.info("Pretraining pipeline ready (implementation pending)")
-    logger.info("To implement:")
-    logger.info("1. Load model from model/ directory")
-    logger.info("2. Load datasets using datasets library")
-    logger.info("3. Initialize trainer from trainer/ directory")
-    logger.info("4. Run training loop")
-    logger.info("5. Save checkpoints")
+    try:
+        from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+        from dataset.lm_dataset import PretrainDataset
+        from transformers import AutoTokenizer
+        from torch.utils.data import DataLoader
+        from torch import optim, nn
+        import os
+
+        # Initialize model config
+        lm_config = MiniMindConfig(
+            hidden_size=512,
+            num_hidden_layers=8,
+            num_attention_heads=8,
+            vocab_size=6400,
+            max_position_embeddings=config.max_length,
+            use_moe=False
+        )
+
+        # Load tokenizer and model
+        logger.info("Loading tokenizer...")
+        tokenizer_path = os.path.join(os.path.dirname(__file__), '../../model')
+
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
+        except Exception as e:
+            logger.warning(f"Could not load tokenizer from {tokenizer_path}: {e}")
+            logger.info("You'll need to train a tokenizer first or provide a pretrained one")
+            return
+
+        logger.info("Initializing model...")
+        model = MiniMindForCausalLM(lm_config).to(config.device)
+        num_params = sum(p.numel() for p in model.parameters() if p.requires_grad) / 1e6
+        logger.info(f"Model parameters: {num_params:.3f}M")
+
+        # Load dataset
+        logger.info(f"Loading training data from {config.train_file}...")
+        if not os.path.exists(config.train_file):
+            logger.error(f"Training file not found: {config.train_file}")
+            logger.info("Please prepare training data first using scripts/data_prep/prepare_fitness_data.py")
+            return
+
+        train_dataset = PretrainDataset(config.train_file, tokenizer, max_length=config.max_length)
+        train_loader = DataLoader(
+            train_dataset,
+            batch_size=config.batch_size,
+            shuffle=True,
+            num_workers=0,
+            pin_memory=True if config.device == "cuda" else False
+        )
+
+        logger.info(f"Training samples: {len(train_dataset)}")
+
+        # Initialize optimizer
+        optimizer = optim.AdamW(model.parameters(), lr=config.learning_rate)
+        loss_fct = nn.CrossEntropyLoss(reduction='none')
+
+        # Mixed precision training
+        scaler = torch.cuda.amp.GradScaler() if config.mixed_precision and config.device == "cuda" else None
+
+        # Training loop
+        model.train()
+        global_step = 0
+        os.makedirs(config.output_dir, exist_ok=True)
+
+        logger.info("Starting training loop...")
+        for epoch in range(config.num_epochs):
+            epoch_loss = 0
+            for step, (X, Y, loss_mask) in enumerate(train_loader):
+                X = X.to(config.device)
+                Y = Y.to(config.device)
+                loss_mask = loss_mask.to(config.device)
+
+                # Forward pass
+                if scaler:
+                    with torch.cuda.amp.autocast():
+                        res = model(X)
+                        loss = loss_fct(
+                            res.logits.view(-1, res.logits.size(-1)),
+                            Y.view(-1)
+                        ).view(Y.size())
+                        loss = (loss * loss_mask).sum() / loss_mask.sum()
+                        if hasattr(res, 'aux_loss'):
+                            loss += res.aux_loss
+                else:
+                    res = model(X)
+                    loss = loss_fct(
+                        res.logits.view(-1, res.logits.size(-1)),
+                        Y.view(-1)
+                    ).view(Y.size())
+                    loss = (loss * loss_mask).sum() / loss_mask.sum()
+                    if hasattr(res, 'aux_loss'):
+                        loss += res.aux_loss
+
+                # Backward pass
+                if scaler:
+                    scaler.scale(loss).backward()
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    loss.backward()
+                    optimizer.step()
+
+                optimizer.zero_grad()
+
+                epoch_loss += loss.item()
+                global_step += 1
+
+                # Logging
+                if global_step % config.logging_steps == 0:
+                    avg_loss = epoch_loss / (step + 1)
+                    logger.info(f"Epoch [{epoch+1}/{config.num_epochs}] Step [{global_step}] Loss: {avg_loss:.4f}")
+
+                # Save checkpoint
+                if global_step % config.save_steps == 0:
+                    checkpoint_dir = os.path.join(config.output_dir, f"checkpoint-{global_step}")
+                    os.makedirs(checkpoint_dir, exist_ok=True)
+                    torch.save(model.state_dict(), os.path.join(checkpoint_dir, "pytorch_model.bin"))
+                    logger.info(f"Saved checkpoint to {checkpoint_dir}")
+
+            # End of epoch
+            avg_epoch_loss = epoch_loss / len(train_loader)
+            logger.info(f"Epoch [{epoch+1}/{config.num_epochs}] completed. Average loss: {avg_epoch_loss:.4f}")
+
+        # Save final model
+        final_dir = os.path.join(config.output_dir, "final")
+        os.makedirs(final_dir, exist_ok=True)
+        torch.save(model.state_dict(), os.path.join(final_dir, "pytorch_model.bin"))
+        logger.info(f"Training completed! Final model saved to {final_dir}")
+
+    except ImportError as e:
+        logger.error(f"Import error: {e}")
+        logger.info("Please install required dependencies: pip install -r requirements-reddyllm.txt")
+    except Exception as e:
+        logger.error(f"Training error: {e}")
+        import traceback
+        traceback.print_exc()
 
 
 def train_sft(config: TrainingConfig):
@@ -131,14 +258,162 @@ def train_sft(config: TrainingConfig):
     logger.info("Starting supervised fine-tuning...")
     logger.info(f"Config: {config}")
 
-    # TODO: Implement SFT logic
-    logger.info("SFT pipeline ready (implementation pending)")
-    logger.info("To implement:")
-    logger.info("1. Load base model")
-    logger.info("2. Load instruction datasets")
-    logger.info("3. Initialize SFT trainer")
-    logger.info("4. Run fine-tuning")
-    logger.info("5. Evaluate on test set")
+    try:
+        from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+        from dataset.lm_dataset import SFTDataset
+        from transformers import AutoTokenizer
+        from torch.utils.data import DataLoader
+        from torch import optim, nn
+        import os
+
+        # Initialize model config
+        lm_config = MiniMindConfig(
+            hidden_size=512,
+            num_hidden_layers=8,
+            num_attention_heads=8,
+            vocab_size=6400,
+            max_position_embeddings=config.max_length,
+            use_moe=False
+        )
+
+        # Load tokenizer
+        logger.info("Loading tokenizer...")
+        tokenizer_path = os.path.join(os.path.dirname(__file__), '../../model')
+
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
+        except Exception as e:
+            logger.warning(f"Could not load tokenizer from {tokenizer_path}: {e}")
+            logger.info("You'll need to train a tokenizer first or provide a pretrained one")
+            return
+
+        # Load pretrained model
+        logger.info("Loading pretrained model...")
+        model = MiniMindForCausalLM(lm_config)
+
+        # Try to load pretrained weights
+        pretrain_path = os.path.join(config.output_dir, "../pretrain/final/pytorch_model.bin")
+        if config.base_model_path:
+            pretrain_path = config.base_model_path
+        elif os.path.exists(pretrain_path):
+            pass
+        else:
+            logger.warning("No pretrained model found. Training from scratch.")
+            pretrain_path = None
+
+        if pretrain_path and os.path.exists(pretrain_path):
+            logger.info(f"Loading weights from {pretrain_path}")
+            state_dict = torch.load(pretrain_path, map_location=config.device)
+            model.load_state_dict(state_dict, strict=False)
+        else:
+            logger.warning("Starting from randomly initialized weights")
+
+        model = model.to(config.device)
+        num_params = sum(p.numel() for p in model.parameters() if p.requires_grad) / 1e6
+        logger.info(f"Model parameters: {num_params:.3f}M")
+
+        # Load dataset
+        logger.info(f"Loading instruction data from {config.train_file}...")
+        if not os.path.exists(config.train_file):
+            logger.error(f"Training file not found: {config.train_file}")
+            logger.info("Please prepare instruction data first using scripts/data_prep/prepare_fitness_data.py")
+            return
+
+        train_dataset = SFTDataset(config.train_file, tokenizer, max_length=config.max_length)
+        train_loader = DataLoader(
+            train_dataset,
+            batch_size=config.batch_size,
+            shuffle=True,
+            num_workers=0,
+            pin_memory=True if config.device == "cuda" else False
+        )
+
+        logger.info(f"Training samples: {len(train_dataset)}")
+
+        # Initialize optimizer with lower learning rate for fine-tuning
+        optimizer = optim.AdamW(model.parameters(), lr=config.learning_rate)
+        loss_fct = nn.CrossEntropyLoss(reduction='none')
+
+        # Mixed precision training
+        scaler = torch.cuda.amp.GradScaler() if config.mixed_precision and config.device == "cuda" else None
+
+        # Training loop
+        model.train()
+        global_step = 0
+        os.makedirs(config.output_dir, exist_ok=True)
+
+        logger.info("Starting fine-tuning loop...")
+        for epoch in range(config.num_epochs):
+            epoch_loss = 0
+            for step, (X, Y, loss_mask) in enumerate(train_loader):
+                X = X.to(config.device)
+                Y = Y.to(config.device)
+                loss_mask = loss_mask.to(config.device)
+
+                # Forward pass
+                if scaler:
+                    with torch.cuda.amp.autocast():
+                        res = model(X)
+                        loss = loss_fct(
+                            res.logits.view(-1, res.logits.size(-1)),
+                            Y.view(-1)
+                        ).view(Y.size())
+                        loss = (loss * loss_mask).sum() / loss_mask.sum()
+                        if hasattr(res, 'aux_loss'):
+                            loss += res.aux_loss
+                else:
+                    res = model(X)
+                    loss = loss_fct(
+                        res.logits.view(-1, res.logits.size(-1)),
+                        Y.view(-1)
+                    ).view(Y.size())
+                    loss = (loss * loss_mask).sum() / loss_mask.sum()
+                    if hasattr(res, 'aux_loss'):
+                        loss += res.aux_loss
+
+                # Backward pass
+                if scaler:
+                    scaler.scale(loss).backward()
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    loss.backward()
+                    optimizer.step()
+
+                optimizer.zero_grad()
+
+                epoch_loss += loss.item()
+                global_step += 1
+
+                # Logging
+                if global_step % config.logging_steps == 0:
+                    avg_loss = epoch_loss / (step + 1)
+                    logger.info(f"Epoch [{epoch+1}/{config.num_epochs}] Step [{global_step}] Loss: {avg_loss:.4f}")
+
+                # Save checkpoint
+                if global_step % config.save_steps == 0:
+                    checkpoint_dir = os.path.join(config.output_dir, f"checkpoint-{global_step}")
+                    os.makedirs(checkpoint_dir, exist_ok=True)
+                    torch.save(model.state_dict(), os.path.join(checkpoint_dir, "pytorch_model.bin"))
+                    logger.info(f"Saved checkpoint to {checkpoint_dir}")
+
+            # End of epoch
+            avg_epoch_loss = epoch_loss / len(train_loader)
+            logger.info(f"Epoch [{epoch+1}/{config.num_epochs}] completed. Average loss: {avg_epoch_loss:.4f}")
+
+        # Save final model
+        final_dir = os.path.join(config.output_dir, "final")
+        os.makedirs(final_dir, exist_ok=True)
+        torch.save(model.state_dict(), os.path.join(final_dir, "pytorch_model.bin"))
+        logger.info(f"Fine-tuning completed! Final model saved to {final_dir}")
+
+    except ImportError as e:
+        logger.error(f"Import error: {e}")
+        logger.info("Please install required dependencies: pip install -r requirements-reddyllm.txt")
+    except Exception as e:
+        logger.error(f"Training error: {e}")
+        import traceback
+        traceback.print_exc()
 
 
 def main():
