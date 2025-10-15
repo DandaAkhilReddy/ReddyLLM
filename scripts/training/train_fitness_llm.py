@@ -37,8 +37,17 @@ class TrainingConfig:
     # Training
     num_epochs: int = 3
     batch_size: int = 32
+    gradient_accumulation_steps: int = 1
     learning_rate: float = 5e-4
     warmup_steps: int = 1000
+    warmup_ratio: float = 0.0
+    weight_decay: float = 0.01
+    max_grad_norm: float = 1.0
+    packing: bool = False
+
+    # Optimizer & Scheduler
+    optimizer: str = "adamw"
+    scheduler: str = "cosine"
 
     # Hardware
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
@@ -48,6 +57,9 @@ class TrainingConfig:
     output_dir: str = "models/checkpoints"
     logging_steps: int = 100
     save_steps: int = 1000
+    eval_steps: int = 1000
+    save_total_limit: int = 3
+    load_best_model_at_end: bool = False
 
     # Wandb
     use_wandb: bool = False
@@ -57,7 +69,15 @@ class TrainingConfig:
 def load_config(config_path: str) -> dict:
     """Load configuration from YAML file"""
     with open(config_path, 'r') as f:
-        return yaml.safe_load(f)
+        config = yaml.safe_load(f)
+
+        # Convert learning_rate string to float if needed
+        if 'training' in config and 'learning_rate' in config['training']:
+            lr = config['training']['learning_rate']
+            if isinstance(lr, str):
+                config['training']['learning_rate'] = float(lr)
+
+        return config
 
 
 def setup_wandb(config: TrainingConfig):
@@ -446,7 +466,21 @@ def main():
     if args.mode != "check":
         if os.path.exists(args.config):
             config_dict = load_config(args.config)
-            config = TrainingConfig(**config_dict.get('training', {}))
+            # Merge training and data configs
+            training_params = config_dict.get('training', {})
+            data_params = config_dict.get('data', {})
+            # Merge data params into training params
+            if 'train_file' in data_params:
+                training_params['train_file'] = data_params['train_file']
+            if 'eval_file' in data_params:
+                training_params['eval_file'] = data_params['eval_file']
+            if 'max_length' in data_params:
+                training_params['max_length'] = data_params['max_length']
+            # Get output_dir from output section if available
+            output_params = config_dict.get('output', {})
+            if 'output_dir' in output_params:
+                training_params['output_dir'] = output_params['output_dir']
+            config = TrainingConfig(**training_params)
         else:
             logger.warning(f"Config not found: {args.config}, using defaults")
             config = TrainingConfig()
