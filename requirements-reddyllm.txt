@@ -31,6 +31,12 @@ beautifulsoup4>=4.12.0  # Web scraping fitness data
 requests>=2.31.0
 python-dotenv>=1.0.0
 
+# Phase 2: Data Collection (MotleyCrew Multi-Agent System)
+motleycrew>=0.3.3
+wikipedia-api>=0.8.1
+duckduckgo-search>=8.1.0
+lxml>=5.0.0
+
 # API Server
 fastapi>=0.104.0
 uvicorn>=0.24.0
