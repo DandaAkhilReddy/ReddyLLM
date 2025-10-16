@@ -23,8 +23,8 @@ training:
   save_steps: 1000
 
 data:
-  train_file: "data/training/fitness_sft.jsonl"
-  eval_file: "data/evaluation/fitness_eval.jsonl"
+  train_file: "data/processed/fitness_sft_train.jsonl"
+  eval_file: "data/processed/fitness_sft_eval.jsonl"
 
   # Instruction format
   prompt_template: |

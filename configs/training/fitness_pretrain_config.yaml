@@ -35,8 +35,8 @@ training:
   load_best_model_at_end: true
 
 data:
-  train_file: "data/training/fitness_pretrain.jsonl"
-  eval_file: "data/evaluation/fitness_eval.jsonl"
+  train_file: "data/processed/fitness_pretrain_train.jsonl"
+  eval_file: "data/processed/fitness_pretrain_eval.jsonl"
   max_length: 512
   preprocessing_num_workers: 4
 
